@@ -30,10 +30,10 @@ class PlaybackController(
 
     fun setMediaItem(controller: MediaController, uri: Uri, title: String? = null) {
         val displayTitle = title?.takeIf { it.isNotBlank() }
+            ?: queryDisplayName(uri)
             ?: uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { null }
             ?: uri.toString()
 
-        val mimeType = resolveMimeType(uri)
         val builder = MediaItem.Builder()
             .setUri(uri)
             .setMediaId(uri.toString())
@@ -43,20 +43,24 @@ class PlaybackController(
                     .build()
             )
 
-        if (mimeType != null) builder.setMimeType(mimeType)
+        resolveMimeType(uri)?.let(builder::setMimeType)
 
-        // Automatically sideload an adjacent subtitle with the exact same base name,
-        // e.g. Movie.mkv -> Movie.srt / Movie.ass / Movie.vtt.
-        findSiblingSubtitle(uri)?.let { subtitleUri ->
-            subtitleMimeType(subtitleUri)?.let { subtitleMime ->
-                val subtitle = MediaItem.SubtitleConfiguration.Builder(subtitleUri)
-                    .setMimeType(subtitleMime)
-                    .setLanguage(DEFAULT_LANGUAGE)
-                    .setLabel("English")
-                    .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                    .build()
-                builder.setSubtitleConfigurations(listOf(subtitle))
-            }
+        // Offline sidecars only. Prefer English, but retain other matching language
+        // tracks so the user can switch manually when English is unavailable.
+        findSiblingSubtitles(uri).forEach { candidate ->
+            val mimeType = subtitleMimeType(candidate.uri) ?: return@forEach
+            val language = candidate.language
+            val label = languageLabel(language)
+            val flags = if (language == DEFAULT_LANGUAGE) C.SELECTION_FLAG_DEFAULT else 0
+            builder.setSubtitleConfigurations(
+                (builder.build().localConfiguration?.subtitleConfigurations.orEmpty()) +
+                    MediaItem.SubtitleConfiguration.Builder(candidate.uri)
+                        .setMimeType(mimeType)
+                        .setLanguage(language)
+                        .setLabel(label)
+                        .setSelectionFlags(flags)
+                        .build()
+            )
         }
 
         controller.setMediaItem(
@@ -66,21 +70,24 @@ class PlaybackController(
         controller.prepare()
     }
 
-    private fun findSiblingSubtitle(mediaUri: Uri): Uri? {
-        val displayName = queryDisplayName(mediaUri) ?: return null
-        val dot = displayName.lastIndexOf('.')
-        if (dot <= 0) return null
-        val baseName = displayName.substring(0, dot)
+    private data class SubtitleCandidate(
+        val uri: Uri,
+        val displayName: String,
+        val language: String
+    )
+
+    private fun findSiblingSubtitles(mediaUri: Uri): List<SubtitleCandidate> {
+        val mediaName = queryDisplayName(mediaUri) ?: return emptyList()
+        val candidates = mutableListOf<SubtitleCandidate>()
 
         if (DocumentsContract.isDocumentUri(applicationContext, mediaUri) &&
             mediaUri.pathSegments.contains("tree")
         ) {
             runCatching {
-                val treeUri = buildTreeUri(mediaUri) ?: return@runCatching null
-                val parentId = DocumentsContract.getDocumentId(mediaUri)
-                    .substringBeforeLast('/')
-                    .takeIf { it.isNotBlank() }
-                    ?: DocumentsContract.getTreeDocumentId(treeUri)
+                val treeUri = buildTreeUri(mediaUri) ?: return@runCatching
+                val documentId = DocumentsContract.getDocumentId(mediaUri)
+                val parentId = documentId.substringBeforeLast('/', "")
+                    .ifBlank { DocumentsContract.getTreeDocumentId(treeUri) }
                 val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
                     treeUri,
                     parentId
@@ -103,23 +110,32 @@ class PlaybackController(
                     )
                     while (cursor.moveToNext()) {
                         val name = cursor.getString(nameIndex) ?: continue
-                        if (nameWithoutExtension(name).equals(baseName, ignoreCase = true) &&
-                            subtitleExtension(name)
-                        ) {
-                            return@use DocumentsContract.buildDocumentUriUsingTree(
-                                treeUri,
-                                cursor.getString(idIndex)
-                            )
-                        }
+                        val language = SubtitleFileMatcher.languageForSidecar(mediaName, name)
+                            ?: continue
+                        val id = cursor.getString(idIndex) ?: continue
+                        candidates += SubtitleCandidate(
+                            DocumentsContract.buildDocumentUriUsingTree(treeUri, id),
+                            name,
+                            language
+                        )
                     }
                 }
-            }.getOrNull()?.let { return it }
+            }
         }
 
-        return queryMediaStoreSibling(mediaUri, baseName)
+        candidates += queryMediaStoreSiblings(mediaUri, mediaName)
+        return candidates
+            .distinctBy { it.uri }
+            .sortedWith(
+                compareBy<SubtitleCandidate> { if (it.language == DEFAULT_LANGUAGE) 0 else 1 }
+                    .thenBy { it.displayName.lowercase() }
+            )
     }
 
-    private fun queryMediaStoreSibling(mediaUri: Uri, baseName: String): Uri? {
+    private fun queryMediaStoreSiblings(
+        mediaUri: Uri,
+        mediaName: String
+    ): List<SubtitleCandidate> {
         val sourcePath = runCatching {
             applicationContext.contentResolver.query(
                 mediaUri,
@@ -130,7 +146,7 @@ class PlaybackController(
             )?.use { cursor ->
                 if (cursor.moveToFirst()) cursor.getString(0) else null
             }
-        }.getOrNull() ?: return null
+        }.getOrNull() ?: return emptyList()
 
         val filesUri = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
         val projection = arrayOf(
@@ -138,28 +154,36 @@ class PlaybackController(
             MediaStore.Files.FileColumns.DISPLAY_NAME
         )
         return runCatching {
-            applicationContext.contentResolver.query(
-                filesUri,
-                projection,
-                MediaStore.Files.FileColumns.RELATIVE_PATH + " = ?",
-                arrayOf(sourcePath),
-                null
-            )?.use { cursor ->
-                val idIndex = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
-                val nameIndex = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)
-                while (cursor.moveToNext()) {
-                    val name = cursor.getString(nameIndex) ?: continue
-                    if (nameWithoutExtension(name).equals(baseName, ignoreCase = true) &&
-                        subtitleExtension(name)
-                    ) {
-                        return@use MediaStore.Files.getContentUri(
-                            MediaStore.VOLUME_EXTERNAL,
-                            cursor.getLong(idIndex)
+            buildList {
+                applicationContext.contentResolver.query(
+                    filesUri,
+                    projection,
+                    MediaStore.Files.FileColumns.RELATIVE_PATH + " = ?",
+                    arrayOf(sourcePath),
+                    null
+                )?.use { cursor ->
+                    val idIndex = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
+                    val nameIndex = cursor.getColumnIndexOrThrow(
+                        MediaStore.Files.FileColumns.DISPLAY_NAME
+                    )
+                    while (cursor.moveToNext()) {
+                        val name = cursor.getString(nameIndex) ?: continue
+                        val language = SubtitleFileMatcher.languageForSidecar(mediaName, name)
+                            ?: continue
+                        add(
+                            SubtitleCandidate(
+                                MediaStore.Files.getContentUri(
+                                    MediaStore.VOLUME_EXTERNAL,
+                                    cursor.getLong(idIndex)
+                                ),
+                                name,
+                                language
+                            )
                         )
                     }
                 }
             }
-        }.getOrNull()
+        }.getOrDefault(emptyList())
     }
 
     private fun queryDisplayName(uri: Uri): String? =
@@ -185,29 +209,17 @@ class PlaybackController(
             .build()
     }
 
-    private fun nameWithoutExtension(name: String): String =
-        name.substringBeforeLast('.', name)
-
-    private fun subtitleExtension(name: String): Boolean =
-        when (name.substringAfterLast('.', "").lowercase()) {
-            "srt", "ass", "ssa", "vtt", "ttml", "xml" -> true
-            else -> false
-        }
-
     private fun resolveMimeType(uri: Uri): String? {
         val resolverType = applicationContext.contentResolver.getType(uri)
             ?.takeUnless { it.equals("application/octet-stream", ignoreCase = true) }
         if (resolverType != null) return resolverType
 
-        val extension = MimeTypeMap.getFileExtensionFromUrl(uri.toString())
-            .trim()
-            .lowercase()
+        val extension = MimeTypeMap.getFileExtensionFromUrl(uri.toString()).trim().lowercase()
         return extension.takeIf { it.isNotEmpty() }?.let {
             MimeTypeMap.getSingleton().getMimeTypeFromExtension(it)
         } ?: when (extension) {
             "mkv" -> "video/x-matroska"
-            "m2ts" -> "video/mp2t"
-            "ts" -> "video/mp2t"
+            "m2ts", "ts" -> "video/mp2t"
             "avi" -> "video/x-msvideo"
             "flv" -> "video/x-flv"
             "ogm" -> "video/ogg"
@@ -215,35 +227,6 @@ class PlaybackController(
             "weba" -> "audio/webm"
             else -> null
         }
-    }
-
-    fun addExternalSubtitle(
-        controller: MediaController,
-        subtitleUri: Uri,
-        language: String? = null,
-        label: String? = null
-    ) {
-        val current = controller.currentMediaItem ?: return
-        val mimeType = subtitleMimeType(subtitleUri)
-            ?: throw IllegalArgumentException("Unsupported subtitle format.")
-
-        val configuration = MediaItem.SubtitleConfiguration.Builder(subtitleUri)
-            .setMimeType(mimeType)
-            .setLanguage(language?.takeIf { it.isNotBlank() })
-            .setLabel(label?.takeIf { it.isNotBlank() })
-            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-            .build()
-
-        val existing = current.localConfiguration?.subtitleConfigurations.orEmpty()
-        val updated = current.buildUpon()
-            .setSubtitleConfigurations(existing + configuration)
-            .build()
-        val position = controller.currentPosition.coerceAtLeast(0L)
-        val wasPlaying = controller.playWhenReady
-        controller.setMediaItem(updated, position)
-        controller.prepare()
-        controller.playWhenReady = wasPlaying
-        if (wasPlaying) controller.play()
     }
 
     private fun subtitleMimeType(uri: Uri): String? {
@@ -265,15 +248,29 @@ class PlaybackController(
         }
     }
 
+    private fun languageLabel(language: String): String =
+        when (language.lowercase()) {
+            "en" -> "English"
+            "es" -> "Spanish"
+            "fr" -> "French"
+            "de" -> "German"
+            "it" -> "Italian"
+            "pt" -> "Portuguese"
+            "ja" -> "Japanese"
+            "ko" -> "Korean"
+            "zh" -> "Chinese"
+            "ar" -> "Arabic"
+            "bn" -> "Bengali"
+            else -> language.uppercase()
+        }
+
     fun retry(controller: MediaController) {
         controller.prepare()
         controller.play()
     }
 
     fun seekBy(controller: Player, offsetMs: Long) {
-        controller.seekTo(
-            (controller.currentPosition + offsetMs).coerceAtLeast(0L)
-        )
+        controller.seekTo((controller.currentPosition + offsetMs).coerceAtLeast(0L))
     }
 
     fun release() {
