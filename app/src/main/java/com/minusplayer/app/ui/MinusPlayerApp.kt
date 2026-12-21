@@ -65,8 +65,7 @@ fun MinusPlayerApp(
     onSelectFolder: () -> Unit,
     onOpenLibraryItem: (LibraryItem) -> Unit,
     onOpenHistoryItem: (PlaybackHistoryItem) -> Unit,
-    onOpenSubtitleFile: () -> Unit = {},
-    onSubtitleDownloaded: (android.net.Uri, String?, String?) -> Unit = { _, _, _ -> }
+    onOpenSubtitleFile: () -> Unit = {}
 ) {
     var selected by rememberSaveable { mutableIntStateOf(0) }
 
@@ -109,7 +108,6 @@ fun MinusPlayerApp(
                         onOpenHistoryItem = onOpenHistoryItem,
                         onToggleFullscreen = onToggleFullscreen,
                         onOpenSubtitleFile = onOpenSubtitleFile,
-                        onSubtitleDownloaded = onSubtitleDownloaded,
                         modifier = Modifier.fillMaxSize()
                     )
 
@@ -156,7 +154,6 @@ private fun HomeScreen(
     onOpenHistoryItem: (PlaybackHistoryItem) -> Unit,
     onToggleFullscreen: () -> Unit,
     onOpenSubtitleFile: () -> Unit,
-    onSubtitleDownloaded: (android.net.Uri, String?, String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var refreshTick by remember { mutableIntStateOf(0) }
@@ -175,8 +172,7 @@ private fun HomeScreen(
             player = player,
             modifier = Modifier.fillMaxSize(),
             onToggleFullscreen = onToggleFullscreen,
-            onOpenSubtitleFile = onOpenSubtitleFile,
-            onSubtitleDownloaded = onSubtitleDownloaded
+            onOpenSubtitleFile = onOpenSubtitleFile
         )
 
         Row(
