@@ -47,20 +47,19 @@ class PlaybackController(
 
         // Offline sidecars only. Prefer English, but retain other matching language
         // tracks so the user can switch manually when English is unavailable.
-        findSiblingSubtitles(uri).forEach { candidate ->
-            val mimeType = subtitleMimeType(candidate.uri) ?: return@forEach
+        val subtitleConfigurations = findSiblingSubtitles(uri).mapNotNull { candidate ->
+            val mimeType = subtitleMimeType(candidate.uri) ?: return@mapNotNull null
             val language = candidate.language
-            val label = languageLabel(language)
             val flags = if (language == DEFAULT_LANGUAGE) C.SELECTION_FLAG_DEFAULT else 0
-            builder.setSubtitleConfigurations(
-                (builder.build().localConfiguration?.subtitleConfigurations.orEmpty()) +
-                    MediaItem.SubtitleConfiguration.Builder(candidate.uri)
-                        .setMimeType(mimeType)
-                        .setLanguage(language)
-                        .setLabel(label)
-                        .setSelectionFlags(flags)
-                        .build()
-            )
+            MediaItem.SubtitleConfiguration.Builder(candidate.uri)
+                .setMimeType(mimeType)
+                .setLanguage(language)
+                .setLabel(languageLabel(language))
+                .setSelectionFlags(flags)
+                .build()
+        }
+        if (subtitleConfigurations.isNotEmpty()) {
+            builder.setSubtitleConfigurations(subtitleConfigurations)
         }
 
         controller.setMediaItem(
