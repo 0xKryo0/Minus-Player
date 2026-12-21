@@ -48,7 +48,7 @@ class PlaybackController(
         // Offline sidecars only. Prefer English, but retain other matching language
         // tracks so the user can switch manually when English is unavailable.
         val subtitleConfigurations = findSiblingSubtitles(uri).mapNotNull { candidate ->
-            val mimeType = subtitleMimeType(candidate.uri) ?: return@mapNotNull null
+            val mimeType = subtitleMimeType(candidate.uri, candidate.displayName) ?: return@mapNotNull null
             val language = candidate.language
             val flags = if (language == DEFAULT_LANGUAGE) C.SELECTION_FLAG_DEFAULT else 0
             MediaItem.SubtitleConfiguration.Builder(candidate.uri)
@@ -228,8 +228,11 @@ class PlaybackController(
         }
     }
 
-    private fun subtitleMimeType(uri: Uri): String? {
-        val extension = MimeTypeMap.getFileExtensionFromUrl(uri.toString()).lowercase()
+    private fun subtitleMimeType(uri: Uri, displayName: String? = null): String? {
+        val extension = displayName?.substringAfterLast('.', "")
+            ?.lowercase()
+            ?.takeIf { it.isNotBlank() }
+            ?: MimeTypeMap.getFileExtensionFromUrl(uri.toString()).lowercase()
         return when (extension) {
             "srt" -> androidx.media3.common.MimeTypes.APPLICATION_SUBRIP
             "vtt" -> androidx.media3.common.MimeTypes.TEXT_VTT
