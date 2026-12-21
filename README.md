@@ -1,31 +1,50 @@
 # Minus Player
 
-A modern, desktop-class Android media player for Android 17+.
+A local-first, desktop-class Android media player for Android 17+.
 
-## Vision
-
-Minus Player is designed to handle local audio and video with a polished large-screen experience while remaining excellent on phones and tablets. The project prioritizes playback reliability, hardware acceleration, broad media compatibility, adaptive UI, accessibility, and a maintainable architecture.
-
-## Initial playback targets
-
-- Video: H.264/AVC, H.265/HEVC, VP8, VP9, AV1 where the device supports it
-- Audio: MP3, AAC, Opus, Vorbis, FLAC, WAV/PCM, ALAC where supported
-- Containers: MP4, MKV, WebM, MOV, AVI, TS/M2TS, FLV, OGG/OGM and common audio containers
-
-Codec support is ultimately device/decoder dependent; the app will expose capabilities honestly rather than pretending every device supports every codec.
-
-## Architecture goals
+## Project goals
 
 - Kotlin + Jetpack Compose
-- Android 17+ / API 37 target
+- Android 17+ / API 37
 - Media3 playback foundation
-- Adaptive large-screen and windowed UI
-- Modular playback, media-library, playlist, subtitle and settings layers
+- Hardware decoding by default, with FFmpeg fallback through NextLib
+- Adaptive phone, tablet and large-screen UI
+- Local media library, playback history and resume
+- Offline subtitle support
+- Build and unit-test validation through GitHub Actions
 
-Forgot about it, contempleting since googlebook OS , that i had hope for is drawning
-- Unit and Compose UI tests from the beginning
-- Continuous build/test validation through GitHub Actions
+## Media targets
 
-## Status
+- Video: H.264/AVC, H.265/HEVC, VP8, VP9 and AV1 where supported
+- Audio: MP3, AAC, Opus, Vorbis, FLAC, WAV/PCM and other device/decoder-supported formats
+- Containers: MP4, MKV, WebM, MOV, AVI, TS/M2TS, FLV, OGG/OGM and common audio containers
 
-Early architecture stage. Playback and UI foundations are being built incrementally.
+Codec support is device and decoder dependent. The app should expose capabilities honestly rather than claim universal compatibility.
+
+## Offline subtitles
+
+Minus Player does not use online subtitle providers, subtitle APIs or API keys.
+
+- Embedded subtitle tracks are exposed through the in-player subtitle selector.
+- Matching sidecar files are discovered in the video's directory.
+- Supported sidecar formats: SRT, ASS, SSA, WebVTT and TTML/XML.
+- Matching names include `Film.srt`, `Film.en.srt`, `Film.eng.ass`, and language-tagged variants such as `Film.es.srt`.
+- English is preferred and selected automatically when available. Untagged matching sidecars are treated as English.
+- Other matching language tracks remain available in the subtitle selector.
+- A manual local subtitle-file picker is retained as a fallback.
+
+No subtitle file is downloaded, copied into the app's private storage, or sent to a remote service.
+
+## Current implementation
+
+The app currently includes a Media3 playback service/controller, decoder fallback integration, local media-library scanning, playback history/resume, adaptive Compose screens, audio/subtitle track selection, and offline sidecar discovery.
+
+## Build and test
+
+The GitHub Actions workflow runs:
+
+```bash
+gradle --no-daemon testDebugUnitTest assembleDebug
+```
+
+Use Android Studio with JDK 17 and Android SDK 37 for local development.
