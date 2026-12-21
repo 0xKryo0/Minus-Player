@@ -98,8 +98,7 @@ class MainActivity : ComponentActivity() {
                         onSelectFolder = ::selectFolder,
                         onOpenLibraryItem = ::openLibraryItem,
                         onOpenHistoryItem = ::openHistoryItem,
-                        onOpenSubtitleFile = ::openSubtitleFile,
-                        onSubtitleDownloaded = ::onSubtitleDownloaded
+                        onOpenSubtitleFile = ::openSubtitleFile
                     )
                 }
             }
@@ -140,12 +139,6 @@ class MainActivity : ComponentActivity() {
 
     private fun openSubtitleFile() {
         openSubtitleLauncher.launch(arrayOf("*/*"))
-    }
-
-    private fun onSubtitleDownloaded(uri: Uri, language: String?, label: String?) {
-        mediaController?.let { controller ->
-            playbackController.addExternalSubtitle(controller, uri, language, label)
-        }
     }
 
     private fun selectFolder() {
