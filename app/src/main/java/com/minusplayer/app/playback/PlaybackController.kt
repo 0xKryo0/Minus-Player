@@ -263,6 +263,33 @@ class PlaybackController(
             else -> language.uppercase()
         }
 
+    fun addExternalSubtitle(
+        controller: MediaController,
+        subtitleUri: Uri,
+        language: String? = null,
+        label: String? = null
+    ) {
+        val current = controller.currentMediaItem ?: return
+        val mimeType = subtitleMimeType(subtitleUri)
+            ?: throw IllegalArgumentException("Unsupported subtitle format.")
+        val configuration = MediaItem.SubtitleConfiguration.Builder(subtitleUri)
+            .setMimeType(mimeType)
+            .setLanguage(language?.takeIf { it.isNotBlank() } ?: DEFAULT_LANGUAGE)
+            .setLabel(label?.takeIf { it.isNotBlank() } ?: "English")
+            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+            .build()
+        val existing = current.localConfiguration?.subtitleConfigurations.orEmpty()
+        val updated = current.buildUpon()
+            .setSubtitleConfigurations(existing + configuration)
+            .build()
+        val position = controller.currentPosition.coerceAtLeast(0L)
+        val wasPlaying = controller.playWhenReady
+        controller.setMediaItem(updated, position)
+        controller.prepare()
+        controller.playWhenReady = wasPlaying
+        if (wasPlaying) controller.play()
+    }
+
     fun retry(controller: MediaController) {
         controller.prepare()
         controller.play()
