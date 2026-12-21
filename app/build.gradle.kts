@@ -29,18 +29,6 @@ android {
 
     buildFeatures {
         compose = true
-        buildConfig = true
-    }
-
-    val openSubtitlesApiKey = providers.gradleProperty("OPEN_SUBTITLES_API_KEY")
-        .orElse(providers.environmentVariable("OPEN_SUBTITLES_API_KEY"))
-        .orElse("")
-        .get()
-        .replace("\\", "\\\\")
-        .replace(""", "\\"")
-
-    defaultConfig {
-        buildConfigField("String", "OPEN_SUBTITLES_API_KEY", ""$openSubtitlesApiKey"")
     }
 
     packaging {
