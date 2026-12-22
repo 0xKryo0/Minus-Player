@@ -1,6 +1,8 @@
 package com.minusplayer.app.ui
 
+import android.app.Activity
 import android.view.ViewGroup
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -63,7 +65,9 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
@@ -71,6 +75,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 
@@ -81,6 +86,7 @@ fun PlayerScreen(
     onToggleFullscreen: () -> Unit = {},
     onOpenSubtitleFile: () -> Unit = {}
 ) {
+    val context = LocalContext.current
     var position by remember(player) { mutableLongStateOf(player?.currentPosition ?: 0L) }
     var duration by remember(player) { mutableLongStateOf(player?.duration ?: 0L) }
     var bufferedPosition by remember(player) { mutableLongStateOf(player?.bufferedPosition ?: 0L) }
@@ -93,6 +99,10 @@ fun PlayerScreen(
     var currentTracks by remember(player) { mutableStateOf(player?.currentTracks) }
     var audioDialog by remember { mutableStateOf(false) }
     var subtitleDialog by remember { mutableStateOf(false) }
+    var resizeMode by rememberSaveable { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    var subtitleOffsetMs by remember(player) { mutableLongStateOf(0L) }
+    var brightnessOverride by remember { mutableStateOf<Float?>(null) }
+    var levelIndicatorText by remember { mutableStateOf<String?>(null) }
 
     val focusRequester = remember { FocusRequester() }
 
@@ -125,7 +135,17 @@ fun PlayerScreen(
                 }
             }
             player.addListener(listener)
-            onDispose { player.removeListener(listener) }
+            onDispose {
+                player.removeListener(listener)
+                brightnessOverride?.let {
+                    val activity = context as? Activity
+                    activity?.window?.let { window ->
+                        val lp = window.attributes
+                        lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                        window.attributes = lp
+                    }
+                }
+            }
         }
     }
 
@@ -142,8 +162,15 @@ fun PlayerScreen(
         }
     }
 
+    LaunchedEffect(levelIndicatorText) {
+        if (levelIndicatorText != null) {
+            delay(1500L)
+            levelIndicatorText = null
+        }
+    }
+
     LaunchedEffect(player, isPlaying, interactionTick) {
-        if (player != null && isPlaying && playbackError == null) {
+        if (player != null && isPlaying && playbackError == null && !audioDialog && !subtitleDialog) {
             delay(3000L)
             controlsVisible = false
         }
@@ -162,6 +189,43 @@ fun PlayerScreen(
             .background(Color.Black)
             .focusRequester(focusRequester)
             .focusable()
+            .pointerInput(player, audioDialog, subtitleDialog, menuExpanded) {
+                if (player == null || audioDialog || subtitleDialog || menuExpanded) return@pointerInput
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.type == PointerEventType.Scroll) {
+                            val change = event.changes.firstOrNull() ?: continue
+                            val scrollDelta = change.scrollDelta
+                            if (scrollDelta.y != 0f) {
+                                val positionX = change.position.x
+                                val isLeftHalf = positionX < (size.width / 2f)
+                                if (isLeftHalf) {
+                                    val delta = if (scrollDelta.y < 0f) 0.05f else -0.05f
+                                    val newVol = (player.volume + delta).coerceIn(0f, 1f)
+                                    player.volume = newVol
+                                    volume = newVol
+                                    levelIndicatorText = "Volume: ${(newVol * 100).toInt()}%"
+                                } else {
+                                    val activity = context as? Activity
+                                    activity?.window?.let { window ->
+                                        val lp = window.attributes
+                                        val currentBrightness = if (lp.screenBrightness < 0f) 0.5f else lp.screenBrightness
+                                        val delta = if (scrollDelta.y < 0f) 0.05f else -0.05f
+                                        val newBrightness = (currentBrightness + delta).coerceIn(0.01f, 1f)
+                                        lp.screenBrightness = newBrightness
+                                        window.attributes = lp
+                                        brightnessOverride = newBrightness
+                                        levelIndicatorText = "Brightness: ${(newBrightness * 100).toInt()}%"
+                                    }
+                                }
+                                change.consume()
+                                wakeControls()
+                            }
+                        }
+                    }
+                }
+            }
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { wakeControls() },
@@ -238,8 +302,8 @@ fun PlayerScreen(
         } else {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
-                factory = { context ->
-                    PlayerView(context).apply {
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
                         layoutParams = ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT
@@ -248,8 +312,28 @@ fun PlayerScreen(
                         setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                     }
                 },
-                update = { view -> view.player = player }
+                update = { view ->
+                    view.player = player
+                    view.resizeMode = resizeMode
+                }
             )
+        }
+
+        levelIndicatorText?.let { text ->
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 24.dp),
+                color = Color(0xCC000000),
+                shape = MaterialTheme.shapes.small
+            ) {
+                Text(
+                    text = text,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
         }
 
         if (playbackError != null && player != null) {
@@ -272,11 +356,13 @@ fun PlayerScreen(
                 duration = duration,
                 bufferedPosition = bufferedPosition,
                 volume = volume,
+                resizeMode = resizeMode,
                 onInteraction = ::wakeControls,
                 onVolumeChanged = {
                     player.volume = it
                     volume = it
                 },
+                onResizeModeChanged = { resizeMode = it },
                 onToggleFullscreen = onToggleFullscreen,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
@@ -391,6 +477,7 @@ fun PlayerScreen(
                 type = C.TRACK_TYPE_AUDIO,
                 tracks = currentTracks ?: Tracks.EMPTY,
                 allowOff = false,
+                subtitleOffsetMs = subtitleOffsetMs,
                 onDismiss = { audioDialog = false },
                 onSelect = { group, index ->
                     player.trackSelectionParameters = player.trackSelectionParameters
@@ -400,7 +487,8 @@ fun PlayerScreen(
                         .build()
                     audioDialog = false
                     wakeControls()
-                }
+                },
+                onUpdateSubtitleOffset = {}
             )
         }
 
@@ -411,6 +499,7 @@ fun PlayerScreen(
                 type = C.TRACK_TYPE_TEXT,
                 tracks = currentTracks ?: Tracks.EMPTY,
                 allowOff = true,
+                subtitleOffsetMs = subtitleOffsetMs,
                 onDismiss = { subtitleDialog = false },
                 onOff = {
                     player.trackSelectionParameters = player.trackSelectionParameters
@@ -429,6 +518,26 @@ fun PlayerScreen(
                         .build()
                     subtitleDialog = false
                     wakeControls()
+                },
+                onUpdateSubtitleOffset = { newOffset ->
+                    subtitleOffsetMs = newOffset
+                    val current = player.currentMediaItem ?: return@TrackPickerDialog
+                    val localConfig = current.localConfiguration ?: return@TrackPickerDialog
+                    val offsetUs = newOffset * 1000L
+                    val updatedSubtitles = localConfig.subtitleConfigurations.map { subConfig ->
+                        subConfig.buildUpon()
+                            .setStartOffsetUs(offsetUs)
+                            .build()
+                    }
+                    val updated = current.buildUpon()
+                        .setSubtitleConfigurations(updatedSubtitles)
+                        .build()
+                    val position = player.currentPosition.coerceAtLeast(0L)
+                    val wasPlaying = player.playWhenReady
+                    player.setMediaItem(updated, position)
+                    player.prepare()
+                    player.playWhenReady = wasPlaying
+                    if (wasPlaying) player.play()
                 }
             )
         }
@@ -447,9 +556,11 @@ private fun TrackPickerDialog(
     type: @C.TrackType Int,
     tracks: Tracks,
     allowOff: Boolean,
+    subtitleOffsetMs: Long,
     onDismiss: () -> Unit,
     onOff: () -> Unit = {},
-    onSelect: (Tracks.Group, Int) -> Unit
+    onSelect: (Tracks.Group, Int) -> Unit,
+    onUpdateSubtitleOffset: (Long) -> Unit
 ) {
     val choices = buildList {
         tracks.groups
@@ -470,8 +581,36 @@ private fun TrackPickerDialog(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(320.dp)
+                    .height(360.dp)
             ) {
+                if (type == C.TRACK_TYPE_TEXT) {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                "Delay: ${subtitleOffsetMs}ms",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                TextButton(onClick = { onUpdateSubtitleOffset(subtitleOffsetMs - 500L) }) { Text("-500") }
+                                TextButton(onClick = { onUpdateSubtitleOffset(subtitleOffsetMs - 100L) }) { Text("-100") }
+                                TextButton(onClick = { onUpdateSubtitleOffset(0L) }) { Text("Reset") }
+                                TextButton(onClick = { onUpdateSubtitleOffset(subtitleOffsetMs + 100L) }) { Text("+100") }
+                                TextButton(onClick = { onUpdateSubtitleOffset(subtitleOffsetMs + 500L) }) { Text("+500") }
+                            }
+                        }
+                    }
+                }
+
                 if (allowOff) {
                     item {
                         TextButton(
@@ -502,7 +641,7 @@ private fun TrackPickerDialog(
                         }
                     }
                 }
-                if (choices.isEmpty()) {
+                if (choices.isEmpty() && type != C.TRACK_TYPE_TEXT) {
                     item { Text("No supported tracks found.") }
                 }
             }
@@ -586,8 +725,10 @@ private fun PlayerOverlayControls(
     duration: Long,
     bufferedPosition: Long,
     volume: Float,
+    resizeMode: Int,
     onInteraction: () -> Unit,
     onVolumeChanged: (Float) -> Unit,
+    onResizeModeChanged: (Int) -> Unit,
     onToggleFullscreen: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -688,6 +829,24 @@ private fun PlayerOverlayControls(
                 }
 
                 Spacer(Modifier.weight(1f))
+
+                val resizeModeLabel = when (resizeMode) {
+                    AspectRatioFrameLayout.RESIZE_MODE_FIT -> "Fit"
+                    AspectRatioFrameLayout.RESIZE_MODE_FILL -> "Fill"
+                    AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "Crop"
+                    else -> "Fit"
+                }
+                TextButton(onClick = {
+                    val nextMode = when (resizeMode) {
+                        AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                        AspectRatioFrameLayout.RESIZE_MODE_FILL -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    }
+                    onResizeModeChanged(nextMode)
+                    onInteraction()
+                }) {
+                    Text(resizeModeLabel, color = Color.White, style = MaterialTheme.typography.labelMedium)
+                }
 
                 IconButton(onClick = {
                     onVolumeChanged((volume - 0.1f).coerceAtLeast(0f))

@@ -293,6 +293,25 @@ class PlaybackController(
         if (wasPlaying) controller.play()
     }
 
+    fun updateSubtitleOffset(controller: MediaController, offsetUs: Long) {
+        val current = controller.currentMediaItem ?: return
+        val localConfig = current.localConfiguration ?: return
+        val updatedSubtitles = localConfig.subtitleConfigurations.map { subConfig ->
+            subConfig.buildUpon()
+                .setStartOffsetUs(offsetUs)
+                .build()
+        }
+        val updated = current.buildUpon()
+            .setSubtitleConfigurations(updatedSubtitles)
+            .build()
+        val position = controller.currentPosition.coerceAtLeast(0L)
+        val wasPlaying = controller.playWhenReady
+        controller.setMediaItem(updated, position)
+        controller.prepare()
+        controller.playWhenReady = wasPlaying
+        if (wasPlaying) controller.play()
+    }
+
     fun retry(controller: MediaController) {
         controller.prepare()
         controller.play()
