@@ -6,6 +6,9 @@ import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -243,10 +246,6 @@ fun PlayerScreen(
                         onToggleFullscreen()
                         wakeControls()
                     },
-                    onLongPress = {
-                        menuExpanded = true
-                        wakeControls()
-                    }
                 )
             }
             .onPreviewKeyEvent { event ->
@@ -374,7 +373,21 @@ fun PlayerScreen(
             )
         } else {
             AndroidView(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(player) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            val originalSpeed = player.playbackParameters.speed
+                            player.setPlaybackSpeed(2f)
+                            wakeControls()
+                            try {
+                                waitForUpOrCancellation()
+                            } finally {
+                                player.setPlaybackSpeed(originalSpeed)
+                            }
+                        }
+                    },
                 factory = { ctx ->
                     PlayerView(ctx).apply {
                         layoutParams = ViewGroup.LayoutParams(
