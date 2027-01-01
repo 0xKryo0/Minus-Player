@@ -84,6 +84,7 @@ fun PlayerScreen(
     player: Player?,
     modifier: Modifier = Modifier,
     onToggleFullscreen: () -> Unit = {},
+    onExitFullscreen: () -> Unit = {},
     onOpenSubtitleFile: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -194,6 +195,15 @@ fun PlayerScreen(
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent()
+                        if (event.type == PointerEventType.Move) {
+                            wakeControls()
+                        }
+                        if (event.type == PointerEventType.Press &&
+                            event.buttons.isSecondaryPressed
+                        ) {
+                            menuExpanded = true
+                            wakeControls()
+                        }
                         if (event.type == PointerEventType.Scroll) {
                             val change = event.changes.firstOrNull() ?: continue
                             val scrollDelta = change.scrollDelta
@@ -229,6 +239,10 @@ fun PlayerScreen(
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { wakeControls() },
+                    onDoubleTap = {
+                        onToggleFullscreen()
+                        wakeControls()
+                    },
                     onLongPress = {
                         menuExpanded = true
                         wakeControls()
@@ -268,8 +282,55 @@ fun PlayerScreen(
                         wakeControls()
                         true
                     }
+                    Key.PageUp -> {
+                        player.volume = (player.volume + 0.10f).coerceAtMost(1f)
+                        volume = player.volume
+                        wakeControls()
+                        true
+                    }
+                    Key.PageDown -> {
+                        player.volume = (player.volume - 0.10f).coerceAtLeast(0f)
+                        volume = player.volume
+                        wakeControls()
+                        true
+                    }
+                    Key.J -> {
+                        player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
+                        wakeControls()
+                        true
+                    }
+                    Key.K -> {
+                        if (player.isPlaying) player.pause() else player.play()
+                        wakeControls()
+                        true
+                    }
+                    Key.L -> {
+                        player.seekTo(player.currentPosition + 10_000L)
+                        wakeControls()
+                        true
+                    }
+                    Key.Home -> {
+                        player.seekTo(0L)
+                        wakeControls()
+                        true
+                    }
+                    Key.End -> {
+                        if (player.duration > 0L) player.seekTo(player.duration)
+                        wakeControls()
+                        true
+                    }
+                    Key.LeftBracket -> {
+                        player.setPlaybackSpeed((player.playbackParameters.speed - 0.1f).coerceAtLeast(0.25f))
+                        wakeControls()
+                        true
+                    }
+                    Key.RightBracket -> {
+                        player.setPlaybackSpeed((player.playbackParameters.speed + 0.1f).coerceAtMost(3f))
+                        wakeControls()
+                        true
+                    }
                     Key.Escape -> {
-                        onToggleFullscreen()
+                        onExitFullscreen()
                         wakeControls()
                         true
                     }
