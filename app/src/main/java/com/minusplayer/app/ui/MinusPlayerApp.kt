@@ -70,6 +70,12 @@ fun MinusPlayerApp(
 ) {
     var selected by rememberSaveable { mutableIntStateOf(0) }
 
+    LaunchedEffect(selected) {
+        if (selected == 1 || selected == 2) {
+            onRefreshLibrary()
+        }
+    }
+
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
         Row(Modifier.fillMaxSize()) {
             if (selected != 0) {
