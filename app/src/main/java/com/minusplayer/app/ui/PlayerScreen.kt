@@ -583,7 +583,6 @@ fun PlayerScreen(
                 type = C.TRACK_TYPE_TEXT,
                 tracks = currentTracks ?: Tracks.EMPTY,
                 allowOff = true,
-                subtitleOffsetMs = subtitleOffsetMs,
                 onDismiss = { subtitleDialog = false },
                 onOff = {
                     player.trackSelectionParameters = player.trackSelectionParameters
