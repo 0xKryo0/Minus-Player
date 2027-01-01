@@ -246,7 +246,7 @@ fun PlayerScreen(
             .pointerInteropFilter { motionEvent ->
                 if (
                     motionEvent.actionMasked == MotionEvent.ACTION_BUTTON_PRESS &&
-                    motionEvent.buttonState and MotionEvent.BUTTON_SECONDARY != 0
+                    (motionEvent.buttonState and MotionEvent.BUTTON_SECONDARY) != 0
                 ) {
                     menuExpanded = true
                     wakeControls()
