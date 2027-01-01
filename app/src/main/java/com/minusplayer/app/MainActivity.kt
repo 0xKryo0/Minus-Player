@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity() {
 
     private val requestMediaPermissionsForLibrary =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-            if (grants.values.all { it }) libraryRepository.scanAll()
+            if (grants.values.any { it }) libraryRepository.scanAll()
         }
 
     override fun onNewIntent(intent: Intent) {
