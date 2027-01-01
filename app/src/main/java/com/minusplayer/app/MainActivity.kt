@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var historyStore: PlaybackHistoryStore
     private var mediaController by mutableStateOf<MediaController?>(null)
     private var fullscreen = false
+    private var pendingExternalMediaUri: Uri? = null
 
     private val openMediaLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -77,10 +78,17 @@ class MainActivity : ComponentActivity() {
 
         playbackController.controllerFuture.addListener(
             {
-                mediaController = playbackController.controllerFuture.get()
+                val controller = playbackController.controllerFuture.get()
+                mediaController = controller
+                pendingExternalMediaUri?.let { uri ->
+                    pendingExternalMediaUri = null
+                    openIncomingMedia(controller, uri)
+                }
             },
             ContextCompat.getMainExecutor(this)
         )
+
+        queueIncomingMedia(intent)
 
         setContent {
             MinusPlayerTheme {
@@ -115,6 +123,38 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
             if (grants.values.all { it }) libraryRepository.scanAll()
         }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        queueIncomingMedia(intent)
+    }
+
+    private fun queueIncomingMedia(sourceIntent: Intent?) {
+        if (sourceIntent?.action != Intent.ACTION_VIEW) return
+        val uri = sourceIntent.data ?: return
+
+        if ((sourceIntent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
+            runCatching {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+        }
+
+        val controller = mediaController
+        if (controller == null) {
+            pendingExternalMediaUri = uri
+        } else {
+            openIncomingMedia(controller, uri)
+        }
+    }
+
+    private fun openIncomingMedia(controller: MediaController, uri: Uri) {
+        playbackController.setMediaItem(controller, uri)
+        controller.play()
+    }
 
     private fun openMediaWithPermission() {
         val permissions = PermissionManager.mediaPermissions()
