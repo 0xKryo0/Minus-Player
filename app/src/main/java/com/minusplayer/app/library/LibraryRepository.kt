@@ -42,8 +42,12 @@ class LibraryRepository(context: Context) {
         executor.execute {
             try {
                 val discovered = LinkedHashMap<String, LibraryItem>()
-                scanMediaStore(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, LibraryType.VIDEO, discovered)
-                scanMediaStore(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, LibraryType.AUDIO, discovered)
+                runCatching {
+                    scanMediaStore(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, LibraryType.VIDEO, discovered)
+                }
+                runCatching {
+                    scanMediaStore(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, LibraryType.AUDIO, discovered)
+                }
                 selectedFolders.forEach { scanTree(Uri.parse(it), discovered) }
                 val scannedItems = discovered.values.sortedBy { it.name.lowercase() }
                 database.replaceAll(scannedItems)
