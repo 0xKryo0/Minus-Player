@@ -59,6 +59,7 @@ fun MinusPlayerApp(
     onOpenMedia: () -> Unit,
     player: Player?,
     onToggleFullscreen: () -> Unit = {},
+    onExitFullscreen: () -> Unit = {},
     libraryRepository: LibraryRepository,
     historyStore: PlaybackHistoryStore,
     onRefreshLibrary: () -> Unit,
@@ -107,6 +108,7 @@ fun MinusPlayerApp(
                         onOpenMedia = onOpenMedia,
                         onOpenHistoryItem = onOpenHistoryItem,
                         onToggleFullscreen = onToggleFullscreen,
+                        onExitFullscreen = onExitFullscreen,
                         onOpenSubtitleFile = onOpenSubtitleFile,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -153,6 +155,7 @@ private fun HomeScreen(
     onOpenMedia: () -> Unit,
     onOpenHistoryItem: (PlaybackHistoryItem) -> Unit,
     onToggleFullscreen: () -> Unit,
+    onExitFullscreen: () -> Unit,
     onOpenSubtitleFile: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -172,6 +175,7 @@ private fun HomeScreen(
             player = player,
             modifier = Modifier.fillMaxSize(),
             onToggleFullscreen = onToggleFullscreen,
+            onExitFullscreen = onExitFullscreen,
             onOpenSubtitleFile = onOpenSubtitleFile
         )
 
