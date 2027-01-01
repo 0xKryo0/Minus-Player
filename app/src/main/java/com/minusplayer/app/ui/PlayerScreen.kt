@@ -82,7 +82,9 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun PlayerScreen(
@@ -110,6 +112,35 @@ fun PlayerScreen(
     var levelIndicatorText by remember { mutableStateOf<String?>(null) }
 
     val focusRequester = remember { FocusRequester() }
+    val seekScope = rememberCoroutineScope()
+    var pendingSeekPosition by remember(player) { mutableLongStateOf(-1L) }
+    var pendingSeekJob by remember(player) { mutableStateOf<Job?>(null) }
+
+    fun queueFastSeek(offsetMs: Long) {
+        val activePlayer = player ?: return
+        val basePosition = if (pendingSeekPosition >= 0L) {
+            pendingSeekPosition
+        } else {
+            activePlayer.currentPosition.coerceAtLeast(0L)
+        }
+        val target = if (offsetMs > 0L && basePosition > Long.MAX_VALUE - offsetMs) {
+            Long.MAX_VALUE
+        } else {
+            (basePosition + offsetMs).coerceAtLeast(0L)
+        }
+        val mediaDuration = activePlayer.duration
+        pendingSeekPosition = if (mediaDuration > 0L) target.coerceAtMost(mediaDuration) else target
+        pendingSeekJob?.cancel()
+        pendingSeekJob = seekScope.launch {
+            delay(40L)
+            val finalPosition = pendingSeekPosition
+            pendingSeekPosition = -1L
+            pendingSeekJob = null
+            if (finalPosition >= 0L && activePlayer.currentMediaItem != null) {
+                activePlayer.seekTo(finalPosition)
+            }
+        }
+    }
 
     fun wakeControls() {
         controlsVisible = true
@@ -142,6 +173,9 @@ fun PlayerScreen(
             player.addListener(listener)
             onDispose {
                 player.removeListener(listener)
+                pendingSeekJob?.cancel()
+                pendingSeekJob = null
+                pendingSeekPosition = -1L
                 brightnessOverride?.let {
                     val activity = context as? Activity
                     activity?.window?.let { window ->
@@ -265,12 +299,12 @@ fun PlayerScreen(
                         } else false
                     }
                     Key.DirectionLeft -> {
-                        player.seekTo((player.currentPosition - 5000L).coerceAtLeast(0L))
+                        queueFastSeek(-5_000L)
                         wakeControls()
                         true
                     }
                     Key.DirectionRight -> {
-                        player.seekTo(player.currentPosition + 5000L)
+                        queueFastSeek(5_000L)
                         wakeControls()
                         true
                     }
@@ -299,7 +333,7 @@ fun PlayerScreen(
                         true
                     }
                     Key.J -> {
-                        player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
+                        queueFastSeek(-10_000L)
                         wakeControls()
                         true
                     }
@@ -309,7 +343,7 @@ fun PlayerScreen(
                         true
                     }
                     Key.L -> {
-                        player.seekTo(player.currentPosition + 10_000L)
+                        queueFastSeek(10_000L)
                         wakeControls()
                         true
                     }
