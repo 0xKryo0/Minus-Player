@@ -2,6 +2,7 @@ package com.minusplayer.app.ui
 
 import android.app.Activity
 import android.view.ViewGroup
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -68,7 +69,7 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -201,12 +202,6 @@ fun PlayerScreen(
                         if (event.type == PointerEventType.Move) {
                             wakeControls()
                         }
-                        if (event.type == PointerEventType.Press &&
-                            event.buttons.isPressed(PointerButton.Secondary)
-                        ) {
-                            menuExpanded = true
-                            wakeControls()
-                        }
                         if (event.type == PointerEventType.Scroll) {
                             val change = event.changes.firstOrNull() ?: continue
                             val scrollDelta = change.scrollDelta
@@ -247,6 +242,16 @@ fun PlayerScreen(
                         wakeControls()
                     },
                 )
+            }
+            .pointerInteropFilter { motionEvent ->
+                if (
+                    motionEvent.actionMasked == MotionEvent.ACTION_BUTTON_PRESS &&
+                    motionEvent.buttonState and MotionEvent.BUTTON_SECONDARY != 0
+                ) {
+                    menuExpanded = true
+                    wakeControls()
+                }
+                false
             }
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown || player == null) return@onPreviewKeyEvent false
