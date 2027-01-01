@@ -9,6 +9,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.common.util.UnstableApi
@@ -30,7 +31,7 @@ class PlaybackService : MediaSessionService() {
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(2_000, 50_000, 1_500, 2_000)
-            .setBackBuffer(10_000, true)
+            .setBackBuffer(15_000, true)
             .build()
 
         decoderManager = DecoderManager()
@@ -42,6 +43,7 @@ class PlaybackService : MediaSessionService() {
         player = ExoPlayer.Builder(this)
             .setRenderersFactory(renderersFactory)
             .setLoadControl(loadControl)
+            .setSeekParameters(SeekParameters.CLOSEST_SYNC)
             .setSeekBackIncrementMs(5_000)
             .setSeekForwardIncrementMs(5_000)
             .setAudioAttributes(
