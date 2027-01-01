@@ -92,6 +92,7 @@ class MainActivity : ComponentActivity() {
                         onOpenMedia = ::openMediaWithPermission,
                         player = mediaController,
                         onToggleFullscreen = ::toggleFullscreen,
+                        onExitFullscreen = ::exitFullscreen,
                         libraryRepository = libraryRepository,
                         historyStore = historyStore,
                         onRefreshLibrary = ::scanLibraryWithPermission,
@@ -160,7 +161,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun toggleFullscreen() {
-        fullscreen = !fullscreen
+        setFullscreen(!fullscreen)
+    }
+
+    private fun exitFullscreen() {
+        if (fullscreen) setFullscreen(false)
+    }
+
+    private fun setFullscreen(enabled: Boolean) {
+        fullscreen = enabled
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         if (fullscreen) {
             controller.hide(WindowInsetsCompat.Type.systemBars())
