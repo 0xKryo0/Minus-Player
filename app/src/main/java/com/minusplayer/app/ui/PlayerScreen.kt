@@ -345,6 +345,18 @@ fun PlayerScreen(
                         wakeControls()
                         true
                     }
+                    Key.F11 -> {
+                        onToggleFullscreen()
+                        wakeControls()
+                        true
+                    }
+                    Key.Enter -> {
+                        if (event.isAltPressed) {
+                            onToggleFullscreen()
+                            wakeControls()
+                            true
+                        } else false
+                    }
                     Key.Menu -> {
                         menuExpanded = true
                         wakeControls()
