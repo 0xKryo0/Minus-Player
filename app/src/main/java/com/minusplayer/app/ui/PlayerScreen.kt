@@ -68,6 +68,7 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -104,8 +105,7 @@ fun PlayerScreen(
     var audioDialog by remember { mutableStateOf(false) }
     var subtitleDialog by remember { mutableStateOf(false) }
     var resizeMode by rememberSaveable { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
-    var subtitleOffsetMs by remember(player) { mutableLongStateOf(0L) }
-    var brightnessOverride by remember { mutableStateOf<Float?>(null) }
+        var brightnessOverride by remember { mutableStateOf<Float?>(null) }
     var levelIndicatorText by remember { mutableStateOf<String?>(null) }
 
     val focusRequester = remember { FocusRequester() }
@@ -202,7 +202,7 @@ fun PlayerScreen(
                             wakeControls()
                         }
                         if (event.type == PointerEventType.Press &&
-                            event.buttons.isSecondaryPressed
+                            event.buttons.isPressed(PointerButton.Secondary)
                         ) {
                             menuExpanded = true
                             wakeControls()
@@ -308,12 +308,12 @@ fun PlayerScreen(
                         wakeControls()
                         true
                     }
-                    Key.Home -> {
+                    Key.MoveHome -> {
                         player.seekTo(0L)
                         wakeControls()
                         true
                     }
-                    Key.End -> {
+                    Key.MoveEnd -> {
                         if (player.duration > 0L) player.seekTo(player.duration)
                         wakeControls()
                         true
@@ -563,7 +563,6 @@ fun PlayerScreen(
                 type = C.TRACK_TYPE_AUDIO,
                 tracks = currentTracks ?: Tracks.EMPTY,
                 allowOff = false,
-                subtitleOffsetMs = subtitleOffsetMs,
                 onDismiss = { audioDialog = false },
                 onSelect = { group, index ->
                     player.trackSelectionParameters = player.trackSelectionParameters
@@ -574,7 +573,6 @@ fun PlayerScreen(
                     audioDialog = false
                     wakeControls()
                 },
-                onUpdateSubtitleOffset = {}
             )
         }
 
@@ -605,26 +603,6 @@ fun PlayerScreen(
                     subtitleDialog = false
                     wakeControls()
                 },
-                onUpdateSubtitleOffset = { newOffset ->
-                    subtitleOffsetMs = newOffset
-                    val current = player.currentMediaItem ?: return@TrackPickerDialog
-                    val localConfig = current.localConfiguration ?: return@TrackPickerDialog
-                    val offsetUs = newOffset * 1000L
-                    val updatedSubtitles = localConfig.subtitleConfigurations.map { subConfig ->
-                        subConfig.buildUpon()
-                            .setStartOffsetUs(offsetUs)
-                            .build()
-                    }
-                    val updated = current.buildUpon()
-                        .setSubtitleConfigurations(updatedSubtitles)
-                        .build()
-                    val position = player.currentPosition.coerceAtLeast(0L)
-                    val wasPlaying = player.playWhenReady
-                    player.setMediaItem(updated, position)
-                    player.prepare()
-                    player.playWhenReady = wasPlaying
-                    if (wasPlaying) player.play()
-                }
             )
         }
     }
@@ -642,11 +620,9 @@ private fun TrackPickerDialog(
     type: @C.TrackType Int,
     tracks: Tracks,
     allowOff: Boolean,
-    subtitleOffsetMs: Long,
     onDismiss: () -> Unit,
     onOff: () -> Unit = {},
     onSelect: (Tracks.Group, Int) -> Unit,
-    onUpdateSubtitleOffset: (Long) -> Unit
 ) {
     val choices = buildList {
         tracks.groups
@@ -669,34 +645,6 @@ private fun TrackPickerDialog(
                     .fillMaxWidth()
                     .height(360.dp)
             ) {
-                if (type == C.TRACK_TYPE_TEXT) {
-                    item {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                "Delay: ${subtitleOffsetMs}ms",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceEvenly
-                            ) {
-                                TextButton(onClick = { onUpdateSubtitleOffset(subtitleOffsetMs - 500L) }) { Text("-500") }
-                                TextButton(onClick = { onUpdateSubtitleOffset(subtitleOffsetMs - 100L) }) { Text("-100") }
-                                TextButton(onClick = { onUpdateSubtitleOffset(0L) }) { Text("Reset") }
-                                TextButton(onClick = { onUpdateSubtitleOffset(subtitleOffsetMs + 100L) }) { Text("+100") }
-                                TextButton(onClick = { onUpdateSubtitleOffset(subtitleOffsetMs + 500L) }) { Text("+500") }
-                            }
-                        }
-                    }
-                }
-
                 if (allowOff) {
                     item {
                         TextButton(
