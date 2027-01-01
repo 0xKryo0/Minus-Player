@@ -1,0 +1,35 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="192dp"
+    android:height="192dp"
+    android:viewportWidth="192"
+    android:viewportHeight="192">
+
+    <!-- Charcoal rounded-square base and subtle outer rim -->
+    <path android:fillColor="#101719" android:pathData="M28,4 L164,4 Q188,4 188,28 L188,164 Q188,188 164,188 L28,188 Q4,188 4,164 L4,28 Q4,4 28,4 Z"/>
+    <path android:fillColor="#172326" android:pathData="M29,8 L163,8 Q184,8 184,29 L184,163 Q184,184 163,184 L29,184 Q8,184 8,163 L8,29 Q8,8 29,8 Z"/>
+    <path android:fillColor="#0B1113" android:pathData="M31,13 L161,13 Q179,13 179,31 L179,161 Q179,179 161,179 L31,179 Q13,179 13,161 L13,31 Q13,13 31,13 Z"/>
+
+    <!-- Broken teal playback ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#00DCCB"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:pathData="M47,37 A67,67 0,0 1,153 50"/>
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#00DCCB"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:pathData="M151,57 A67,67 0,1 1,28 91"/>
+
+    <!-- Abstract M silhouette -->
+    <path android:fillColor="#263B40" android:pathData="M25,48 Q25,34 39,40 L83,72 L83,137 L39,164 Q25,171 25,155 Z"/>
+    <path android:fillColor="#263B40" android:pathData="M167,48 Q167,34 153,40 L109,72 L109,137 L153,164 Q167,171 167,155 Z"/>
+
+    <!-- Play symbol -->
+    <path android:fillColor="#F4F8FA" android:pathData="M63,47 Q63,42 69,45 L132,91 Q139,96 132,101 L69,147 Q63,151 63,144 Z"/>
+
+    <!-- Minus accent -->
+    <path android:fillColor="#00E2CF" android:pathData="M101,85 L145,85 Q151,85 151,91 L151,101 Q151,107 145,107 L101,107 Q95,107 95,101 L95,91 Q95,85 101,85 Z"/>
+</vector>
